@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           echo '--- Exporter lines 185-210 ---'
-          nl -ba app/src/main/java/com/autocut/Exporter.kt | sed -n '185,210p'
+          nl -ba app/src/main/java/com/autocut/Exporter.kt | sed -n '1,45p;185,210p'
           echo '--- app/build.gradle.kts ---'
           cat app/build.gradle.kts
       - name: Build debug APK
