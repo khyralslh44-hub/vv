@@ -28,6 +28,28 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Fix Media3 1.4.1 channel matrix API
+        shell: bash
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/src/main/java/com/autocut/Exporter.kt")
+          s = p.read_text()
+          s = s.replace(
+              "ChannelMixingMatrix.createForConstantGain(1, 2).scaleBy(vol)",
+              "ChannelMixingMatrix(1, 2, floatArrayOf(vol, vol))"
+          )
+          s = s.replace(
+              "ChannelMixingMatrix.createForConstantGain(2, 2).scaleBy(vol)",
+              "ChannelMixingMatrix(2, 2, floatArrayOf(vol, 0f, 0f, vol))"
+          )
+          if "createForConstantGain" in s:
+              raise SystemExit("Media3 channel matrix replacement did not apply")
+          p.write_text(s)
+          PY
+          echo '--- patched audio matrix ---'
+          nl -ba app/src/main/java/com/autocut/Exporter.kt | sed -n '195,203p'
       - name: Inspect failing source and dependencies
         shell: bash
         run: |
