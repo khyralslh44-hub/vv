@@ -1,0 +1,1 @@
+Build request: use AutoCut-android-project (1).zip when present. This file intentionally triggers GitHub Actions after the build workflow update.
