@@ -15,7 +15,9 @@ jobs:
         shell: bash
         run: |
           set -euxo pipefail
-          if [ -s "AutoCut-android-project (1).zip" ]; then
+          if [ -s "AutoCut-android-project (2).zip" ]; then
+            PROJECT_ZIP="AutoCut-android-project (2).zip"
+          elif [ -s "AutoCut-android-project (1).zip" ]; then
             PROJECT_ZIP="AutoCut-android-project (1).zip"
           else
             PROJECT_ZIP="AutoCut-android-project.zip"
