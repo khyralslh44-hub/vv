@@ -1,0 +1,26 @@
+name: Export AutoCut source for review
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/export-source.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  export-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract project source
+        run: |
+          set -euxo pipefail
+          unzip -o AutoCut-android-project.zip -d extracted -x '.github/workflows/*'
+          test -f extracted/app/src/main/java/com/autocut/Exporter.kt
+          test -f extracted/app/src/main/java/com/autocut/MainActivity.kt
+      - name: Upload extracted project
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoCut-Source-For-Review
+          path: extracted/
+          if-no-files-found: error
