@@ -11,12 +11,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Extract Android project without replacing workflow
+      - name: Select and extract uploaded Android project
         shell: bash
         run: |
           set -euxo pipefail
-          test -s AutoCut-android-project.zip
-          unzip -o AutoCut-android-project.zip -d . -x '.github/workflows/*'
+          if [ -s "AutoCut-android-project (1).zip" ]; then
+            PROJECT_ZIP="AutoCut-android-project (1).zip"
+          else
+            PROJECT_ZIP="AutoCut-android-project.zip"
+          fi
+          echo "Building from: $PROJECT_ZIP"
+          unzip -o "$PROJECT_ZIP" -d . -x '.github/workflows/*'
           test -f settings.gradle.kts
           test -f app/build.gradle.kts
       - name: Set up Java 17
@@ -48,15 +53,6 @@ jobs:
               raise SystemExit("Media3 channel matrix replacement did not apply")
           p.write_text(s)
           PY
-          echo '--- patched audio matrix ---'
-          nl -ba app/src/main/java/com/autocut/Exporter.kt | sed -n '195,203p'
-      - name: Inspect failing source and dependencies
-        shell: bash
-        run: |
-          echo '--- Exporter lines 185-210 ---'
-          nl -ba app/src/main/java/com/autocut/Exporter.kt | sed -n '1,45p;185,210p'
-          echo '--- app/build.gradle.kts ---'
-          cat app/build.gradle.kts
       - name: Build debug APK
         shell: bash
         run: |
