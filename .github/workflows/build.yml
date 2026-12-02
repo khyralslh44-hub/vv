@@ -40,6 +40,15 @@ jobs:
             exit 1
           fi
           echo "PROJECT_DIR=$project_dir" >> "$GITHUB_ENV"
+      - name: Inspect Android integration points
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd "$PROJECT_DIR"
+          for f in app/build.gradle.kts app/src/main/java/com/autocut/MainActivity.kt app/src/main/java/com/autocut/Templates.kt app/src/main/java/com/autocut/Analyzer.kt; do
+            echo "===== SOURCE: $f ====="
+            sed -n '1,320p' "$f"
+          done
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
