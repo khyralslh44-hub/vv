@@ -126,9 +126,11 @@ jobs:
           s = p.read_text()
           if "import android.graphics.Color" not in s:
               s = s.replace("import android.graphics.Bitmap\n", "import android.graphics.Bitmap\nimport android.graphics.Color\n", 1)
-          old_clip = """    var scene: String = "",
-    var talkSegs: List<LongRange> = emptyList()
-)"""
+          old_clip = chr(10).join([
+              '    var scene: String = "",',
+              '    var talkSegs: List<LongRange> = emptyList()',
+              ')'
+          ])
           new_clip = """    var scene: String = "",
               var talkSegs: List<LongRange> = emptyList(),
               var isPortrait: Boolean = false,
@@ -139,12 +141,14 @@ jobs:
               raise SystemExit("Clip data class anchor not found")
           s = s.replace(old_clip, new_clip, 1)
 
-          old_read = """        val taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { parseDate(it) } ?: 0L
-        var name = uri.lastPathSegment ?: "clip"
-        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-            if (it.moveToFirst()) name = it.getString(0)
-        }
-        Clip(uri, name, dur, taken)"""
+          old_read = chr(10).join([
+              '        val taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { parseDate(it) } ?: 0L',
+              '        var name = uri.lastPathSegment ?: "clip"',
+              '        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {',
+              '            if (it.moveToFirst()) name = it.getString(0)',
+              '        }',
+              '        Clip(uri, name, dur, taken)'
+          ])
           new_read = """        val taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { parseDate(it) } ?: 0L
               val rawW = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
               val rawH = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
