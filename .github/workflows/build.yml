@@ -48,7 +48,34 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
+      - name: Upgrade Android build toolchain for Media3
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd "$PROJECT_DIR"
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path(".")
+          files = list(root.glob("*.gradle")) + list(root.glob("*.gradle.kts")) + list((root / "app").glob("*.gradle")) + list((root / "app").glob("*.gradle.kts"))
+          for p in files:
+              s = p.read_text()
+              t = s.replace("8.5.2", "8.10.1")
+              for a, b in [("compileSdk = 34", "compileSdk = 36"), ("compileSdk=34", "compileSdk=36"), ("compileSdk 34", "compileSdk 36"), ("compileSdkVersion 34", "compileSdkVersion 36")]:
+                  t = t.replace(a, b)
+              if t != s:
+                  p.write_text(t)
+                  print("Patched", p)
+          PY
+          echo "---- Android Gradle configuration ----"
+          grep -R -nE 'com.android.(application|library)|com.android.tools.build:gradle|compileSdk' --include='*.gradle' --include='*.gradle.kts' .
+          if command -v sdkmanager >/dev/null 2>&1; then
+            yes | sdkmanager --licenses >/dev/null || true
+            sdkmanager "platforms;android-36" "build-tools;36.0.0"
+          else
+            echo "::error::sdkmanager is unavailable on the runner"
+            exit 1
+          fi
       - name: Build debug APK
         shell: bash
         run: |
