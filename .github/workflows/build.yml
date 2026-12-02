@@ -135,8 +135,8 @@ jobs:
           if "import android.graphics.Color" not in s:
               s = s.replace("import android.graphics.Bitmap\n", "import android.graphics.Bitmap\nimport android.graphics.Color\n", 1)
           old_clip = """    var scene: String = "",
-              var talkSegs: List<LongRange> = emptyList()
-          )"""
+    var talkSegs: List<LongRange> = emptyList()
+)"""
           new_clip = """    var scene: String = "",
               var talkSegs: List<LongRange> = emptyList(),
               var isPortrait: Boolean = false,
@@ -148,11 +148,11 @@ jobs:
           s = s.replace(old_clip, new_clip, 1)
 
           old_read = """        val taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { parseDate(it) } ?: 0L
-              var name = uri.lastPathSegment ?: "clip"
-              ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
-                  if (it.moveToFirst()) name = it.getString(0)
-              }
-              Clip(uri, name, dur, taken)"""
+        var name = uri.lastPathSegment ?: "clip"
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) name = it.getString(0)
+        }
+        Clip(uri, name, dur, taken)"""
           new_read = """        val taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { parseDate(it) } ?: 0L
               val rawW = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
               val rawH = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
@@ -290,8 +290,8 @@ jobs:
           s = s[:start] + new_grade + s[end:]
 
           old_fx = """            val fx = ArrayList<Effect>()
-                      fx.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
-                      if (s.punch) fx.add(ScaleAndRotateTransformation.Builder().setScale(1.10f, 1.10f).build())"""
+            fx.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
+            if (s.punch) fx.add(ScaleAndRotateTransformation.Builder().setScale(1.10f, 1.10f).build())"""
           new_fx = """            val fx = ArrayList<Effect>()
                       if (tpl.band && vertical) {
                           if (c.isPortrait) fx.add(Crop(-1f, 1f, -c.cropHalfHeight, c.cropHalfHeight))
