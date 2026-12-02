@@ -86,16 +86,8 @@ jobs:
           # 1) Ref4: exact seconds, beat grid, moody look, black-band layout and two-frame minimum.
           p = base / "Templates.kt"
           s = p.read_text()
-          old = """data class Template(
-              val id: String, val name: String, val bpm: Float,
-              val beats: List<Float>, val seconds: List<Float>, val look: Look, val punch: Boolean
-          )"""
-          new = """data class Template(
-              val id: String, val name: String, val bpm: Float,
-              val beats: List<Float>, val seconds: List<Float>, val look: Look, val punch: Boolean,
-              val band: Boolean = false,
-              val minFrames: Int = MIN_FRAMES
-          )"""
+          old = "data class Template(\n    val id: String, val name: String, val bpm: Float,\n    val beats: List<Float>, val seconds: List<Float>, val look: Look, val punch: Boolean\n)"
+          new = "data class Template(\n    val id: String, val name: String, val bpm: Float,\n    val beats: List<Float>, val seconds: List<Float>, val look: Look, val punch: Boolean,\n    val band: Boolean = false,\n    val minFrames: Int = MIN_FRAMES\n)"
           if old not in s:
               raise SystemExit("Template data class anchor not found")
           s = s.replace(old, new, 1)
