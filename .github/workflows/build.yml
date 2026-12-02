@@ -315,20 +315,6 @@ jobs:
           if old_text not in s:
               raise SystemExit("template info UI anchor not found")
           s = s.replace(old_text, new_text, 1)
-          old_scene = """                                "حركة ${c.motion.toInt()} · ${c.outMs / 1000} ث" + if (c.scene.isNotEmpty()) " · ${c.scene}" else "",
-                            style = MaterialTheme.typography.bodySmall"""
-          new_scene = """                                "حركة ${c.motion.toInt()} · ${c.outMs / 1000} ث · " +
-                                    when (c.natureKind) {
-                                        "snow" -> "ثلج"
-                                        "rain" -> "مطر/غائم"
-                                        "night" -> "ليل"
-                                        "nature" -> "طبيعة"
-                                        else -> "شارع/سوق"
-                                    } + if (c.scene.isNotEmpty()) " · ${c.scene}" else "",
-                            style = MaterialTheme.typography.bodySmall"""
-          if old_scene not in s:
-              raise SystemExit("clip scene UI anchor not found")
-          s = s.replace(old_scene, new_scene, 1)
           p.write_text(s)
 
           print("Nature Editor Android port + Ref4 preset applied")
