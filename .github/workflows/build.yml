@@ -285,9 +285,11 @@ jobs:
           """
           s = s[:start] + new_grade + s[end:]
 
-          old_fx = """            val fx = ArrayList<Effect>()
-            fx.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
-            if (s.punch) fx.add(ScaleAndRotateTransformation.Builder().setScale(1.10f, 1.10f).build())"""
+          old_fx = chr(10).join([
+              "            val fx = ArrayList<Effect>()",
+              "            fx.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))",
+              "            if (s.punch) fx.add(ScaleAndRotateTransformation.Builder().setScale(1.10f, 1.10f).build())"
+          ])
           new_fx = """            val fx = ArrayList<Effect>()
                       if (tpl.band && vertical) {
                           if (c.isPortrait) fx.add(Crop(-1f, 1f, -c.cropHalfHeight, c.cropHalfHeight))
