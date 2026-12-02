@@ -11,23 +11,32 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-      - name: Extract the uploaded source archive
+      - name: Extract uploaded archives and locate Android project
         shell: bash
         run: |
           set -euxo pipefail
           test -s "files (1).zip"
+          mkdir -p extracted-source nested-source
           unzip -o "files (1).zip" -d extracted-source
-          echo "Archive contents (first 200 files):"
-          find extracted-source -maxdepth 5 -type f | head -200
-          settings_file="$(find extracted-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          nested_zip="$(find extracted-source -type f -name '*.zip' -print -quit)"
+          if [ -n "$nested_zip" ]; then
+            echo "Found nested source archive: $nested_zip"
+            unzip -o "$nested_zip" -d nested-source
+          fi
+          echo "Project files:"
+          find extracted-source nested-source -maxdepth 6 -type f | head -250
+          settings_file="$(find extracted-source nested-source -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
           if [ -z "$settings_file" ]; then
-            echo "::error::No settings.gradle or settings.gradle.kts found in files (1).zip"
+            echo "::error::No Gradle settings file found, even inside the nested ZIP."
             exit 1
           fi
           project_dir="$(dirname "$settings_file")"
-          test -f "$project_dir/app/src/main/AndroidManifest.xml"
+          if [ ! -f "$project_dir/app/src/main/AndroidManifest.xml" ]; then
+            echo "::error::AndroidManifest.xml not found in $project_dir/app/src/main"
+            exit 1
+          fi
           if [ ! -f "$project_dir/app/build.gradle" ] && [ ! -f "$project_dir/app/build.gradle.kts" ]; then
-            echo "::error::Android app Gradle file not found under $project_dir/app"
+            echo "::error::App Gradle build file not found under $project_dir/app"
             exit 1
           fi
           echo "PROJECT_DIR=$project_dir" >> "$GITHUB_ENV"
