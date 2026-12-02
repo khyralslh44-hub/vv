@@ -40,15 +40,6 @@ jobs:
             exit 1
           fi
           echo "PROJECT_DIR=$project_dir" >> "$GITHUB_ENV"
-      - name: Inspect Android integration points
-        shell: bash
-        run: |
-          set -euxo pipefail
-          cd "$PROJECT_DIR"
-          for f in app/build.gradle.kts app/src/main/java/com/autocut/MainActivity.kt app/src/main/java/com/autocut/Templates.kt app/src/main/java/com/autocut/Analyzer.kt app/src/main/java/com/autocut/Exporter.kt app/src/main/java/com/autocut/Ai.kt app/src/main/java/com/autocut/BeatDetector.kt app/src/main/java/com/autocut/Audio.kt; do
-            echo "===== SOURCE: $f ====="
-            sed -n '1,320p' "$f"
-          done
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -81,6 +72,268 @@ jobs:
               raise SystemExit("Media3 API compatibility patch did not fully apply")
           p.write_text(s)
           print("Media3 1.4.1 channel matrix compatibility patch applied")
+          PY
+      - name: Integrate Nature Editor scene grading and Ref4 template
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd "$PROJECT_DIR"
+          python3 - <<'PY'
+          from pathlib import Path
+
+          base = Path("app/src/main/java/com/autocut")
+
+          # 1) Ref4: exact seconds, beat grid, moody look, black-band layout and two-frame minimum.
+          p = base / "Templates.kt"
+          s = p.read_text()
+          old = """data class Template(
+              val id: String, val name: String, val bpm: Float,
+              val beats: List<Float>, val seconds: List<Float>, val look: Look, val punch: Boolean
+          )"""
+          new = """data class Template(
+              val id: String, val name: String, val bpm: Float,
+              val beats: List<Float>, val seconds: List<Float>, val look: Look, val punch: Boolean,
+              val band: Boolean = false,
+              val minFrames: Int = MIN_FRAMES
+          )"""
+          if old not in s:
+              raise SystemExit("Template data class anchor not found")
+          s = s.replace(old, new, 1)
+
+          ref4 = """        Template(
+              "ref4", "Ref4 · 33 لقطة", 98.7f,
+              listOf(
+                  0.25f, 0.4166667f, 0.1666667f, 0.1666667f, 0.1666667f, 0.1666667f,
+                  0.1666667f, 0.3333333f, 0.3333333f, 0.25f, 0.3333333f, 0.3333333f,
+                  0.9166667f, 0.9166667f, 0.25f, 1.1666667f, 0.1666667f, 0.4166667f,
+                  0.1666667f, 0.1666667f, 0.25f, 0.1666667f, 1.25f, 1.25f, 1.25f,
+                  0.9166667f, 0.3333333f, 1.0833333f, 0.1666667f, 2.3333333f,
+                  0.1666667f, 0.25f, 0.6666667f
+              ),
+              listOf(
+                  0.164f, 0.247f, 0.124f, 0.082f, 0.082f, 0.123f, 0.083f, 0.206f,
+                  0.206f, 0.165f, 0.207f, 0.205f, 0.577f, 0.538f, 0.165f, 0.701f,
+                  0.084f, 0.25f, 0.125f, 0.124f, 0.165f, 0.125f, 0.746f, 0.756f,
+                  0.75f, 0.577f, 0.208f, 0.663f, 0.084f, 1.412f, 0.122f, 0.166f, 0.403f
+              ),
+              Look.MOODY, false, true, 2
+          ),
+          """
+          anchor = '    val all = listOf(\n        Template("london"'
+          if anchor not in s:
+              raise SystemExit("Templates list anchor not found")
+          s = s.replace(anchor, "    val all = listOf(\n" + ref4 + '        Template("london"', 1)
+          old_min = "if (len < MIN_FRAMES) len = min(MIN_FRAMES, targetF - done)"
+          if old_min not in s:
+              raise SystemExit("MIN_FRAMES planning anchor not found")
+          s = s.replace(old_min, "if (len < tpl.minFrames) len = min(tpl.minFrames, targetF - done)", 1)
+          p.write_text(s)
+
+          # 2) Native Android scene classifier, parallel to the supplied Python thresholds.
+          p = base / "Analyzer.kt"
+          s = p.read_text()
+          if "import android.graphics.Color" not in s:
+              s = s.replace("import android.graphics.Bitmap\n", "import android.graphics.Bitmap\nimport android.graphics.Color\n", 1)
+          old_clip = """    var scene: String = "",
+              var talkSegs: List<LongRange> = emptyList()
+          )"""
+          new_clip = """    var scene: String = "",
+              var talkSegs: List<LongRange> = emptyList(),
+              var isPortrait: Boolean = false,
+              var cropHalfHeight: Float = 0.3164f,
+              var natureKind: String = "street"
+          )"""
+          if old_clip not in s:
+              raise SystemExit("Clip data class anchor not found")
+          s = s.replace(old_clip, new_clip, 1)
+
+          old_read = """        val taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { parseDate(it) } ?: 0L
+              var name = uri.lastPathSegment ?: "clip"
+              ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                  if (it.moveToFirst()) name = it.getString(0)
+              }
+              Clip(uri, name, dur, taken)"""
+          new_read = """        val taken = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)?.let { parseDate(it) } ?: 0L
+              val rawW = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+              val rawH = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+              val rotation = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+              val swapped = abs(rotation) % 180 == 90
+              val videoW = if (swapped) rawH else rawW
+              val videoH = if (swapped) rawW else rawH
+              val portrait = videoW > 0 && videoH > videoW
+              val cropHalf = if (portrait) (videoW.toFloat() / videoH.toFloat() * 9f / 16f).coerceIn(0.05f, 1f) else 1f
+              var name = uri.lastPathSegment ?: "clip"
+              ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                  if (it.moveToFirst()) name = it.getString(0)
+              }
+              Clip(uri, name, dur, taken).apply {
+                  isPortrait = portrait
+                  cropHalfHeight = cropHalf
+              }"""
+          if old_read not in s:
+              raise SystemExit("readClip metadata anchor not found")
+          s = s.replace(old_read, new_read, 1)
+
+          start = s.index("private fun motionAndLight(ctx: Context, c: Clip) {")
+          end = s.index("\nprivate fun luma(b: Bitmap): FloatArray", start)
+          new_motion = """private fun motionAndLight(ctx: Context, c: Clip) {
+              val r = MediaMetadataRetriever()
+              try {
+                  r.setDataSource(ctx, c.uri)
+                  val n = (c.durMs / 1000).toInt().coerceIn(3, 20)
+                  val diffs = ArrayList<Float>()
+                  val lights = ArrayList<Float>()
+                  val saturations = ArrayList<Float>()
+                  val greens = ArrayList<Float>()
+                  for (k in 0 until n) {
+                      val t = (((k + 0.5) * c.durMs / n).toLong()).coerceIn(0L, maxOf(0L, c.durMs - 600))
+                      val a = r.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 64, 36) ?: continue
+                      val b = r.getScaledFrameAtTime((t + 400) * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 64, 36) ?: continue
+                      val la = luma(a)
+                      val lb = luma(b)
+                      if (la.size != lb.size) continue
+                      lights.add(la.average().toFloat())
+                      val cs = colorStats(a)
+                      saturations.add(cs.first)
+                      greens.add(cs.second)
+                      diffs.add(la.indices.sumOf { abs(la[it] - lb[it]).toDouble() }.toFloat() / la.size)
+                  }
+                  c.motion = if (diffs.isEmpty()) 0f else diffs.average().toFloat()
+                  c.bright = if (lights.isEmpty()) 128f else lights.average().toFloat()
+                  val sat = if (saturations.isEmpty()) 100f else saturations.average().toFloat()
+                  val green = if (greens.isEmpty()) 0f else greens.average().toFloat()
+                  c.natureKind = when {
+                      c.bright < 70f -> "night"
+                      c.bright > 150f && sat < 45f -> "snow"
+                      green > 0.22f -> "nature"
+                      sat < 55f && c.bright < 150f -> "rain"
+                      else -> "street"
+                  }
+              } catch (e: Exception) {
+              } finally {
+                  r.release()
+              }
+          }
+
+          private fun colorStats(b: Bitmap): Pair<Float, Float> {
+              val px = IntArray(b.width * b.height)
+              b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
+              if (px.isEmpty()) return 100f to 0f
+              val hsv = FloatArray(3)
+              var saturation = 0f
+              var green = 0
+              for (p in px) {
+                  Color.RGBToHSV(Color.red(p), Color.green(p), Color.blue(p), hsv)
+                  saturation += hsv[1] * 100f
+                  if (hsv[0] in 35f..85f && hsv[1] * 255f > 40f && hsv[2] * 255f > 40f) green++
+              }
+              return (saturation / px.size) to (green.toFloat() / px.size)
+          }
+          """
+          s = s[:start] + new_motion + s[end:]
+          p.write_text(s)
+
+          # 3) Scene-matched looks and centered 16:9 video inside a vertical 9:16 frame.
+          p = base / "Exporter.kt"
+          s = p.read_text()
+          start = s.index("    private fun grade(c: Clip): List<Effect> {")
+          end = s.index("    /** حركة تقريب بطيئة جداً لكل لقطة", start)
+          new_grade = """    private fun grade(c: Clip): List<Effect> {
+              val fx = ArrayList<Effect>()
+              if (c.style == Style.BROLL) {
+                  when (c.natureKind) {
+                      "snow" -> {
+                          fx.add(Contrast(0.06f))
+                          fx.add(HslAdjustment.Builder().adjustSaturation(-8f).build())
+                          fx.add(warm(0.98f, 1.04f))
+                      }
+                      "rain" -> {
+                          fx.add(Contrast(0.14f))
+                          fx.add(HslAdjustment.Builder().adjustSaturation(-12f).build())
+                          fx.add(warm(0.98f, 1.05f))
+                      }
+                      "night" -> {
+                          fx.add(Contrast(0.12f))
+                          fx.add(HslAdjustment.Builder().adjustSaturation(8f).build())
+                          fx.add(warm(0.98f, 1.06f))
+                      }
+                      "nature" -> {
+                          fx.add(Contrast(0.08f))
+                          fx.add(HslAdjustment.Builder().adjustSaturation(15f).build())
+                          fx.add(warm(1.03f, 0.98f))
+                      }
+                      else -> {
+                          fx.add(Contrast(0.10f))
+                          fx.add(HslAdjustment.Builder().adjustSaturation(8f).build())
+                          fx.add(warm(1.00f, 1.02f))
+                      }
+                  }
+              } else {
+                  when (c.style) {
+                      Style.TALK -> {
+                          fx.add(Contrast(0.08f))
+                          fx.add(HslAdjustment.Builder().adjustSaturation(8f).build())
+                          fx.add(warm(1.03f, 0.97f))
+                      }
+                      Style.ACTION -> {
+                          fx.add(Contrast(0.15f))
+                          fx.add(HslAdjustment.Builder().adjustSaturation(25f).build())
+                      }
+                      Style.BROLL -> Unit
+                  }
+              }
+              if (c.bright < 70f) fx.add(Brightness(0.15f))
+              return fx
+          }
+
+          """
+          s = s[:start] + new_grade + s[end:]
+
+          old_fx = """            val fx = ArrayList<Effect>()
+                      fx.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
+                      if (s.punch) fx.add(ScaleAndRotateTransformation.Builder().setScale(1.10f, 1.10f).build())"""
+          new_fx = """            val fx = ArrayList<Effect>()
+                      if (tpl.band && vertical) {
+                          if (c.isPortrait) fx.add(Crop(-1f, 1f, -c.cropHalfHeight, c.cropHalfHeight))
+                          fx.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT))
+                      } else {
+                          fx.add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
+                      }
+                      if (s.punch) fx.add(ScaleAndRotateTransformation.Builder().setScale(1.10f, 1.10f).build())"""
+          if old_fx not in s:
+              raise SystemExit("exportTemplate presentation anchor not found")
+          s = s.replace(old_fx, new_fx, 1)
+          p.write_text(s)
+
+          # 4) The existing Arabic UI now exposes scene class, shot count and band layout.
+          p = base / "MainActivity.kt"
+          s = p.read_text()
+          old_text = """            Text("إيقاع ${t.bpm.toInt()} BPM · المظهر: ${t.look.label} · مدة الناتج ${targetSec.toInt()} ث", style = MaterialTheme.typography.bodySmall)"""
+          new_text = """            Text(
+                          "إيقاع ${t.bpm} BPM · المظهر: ${t.look.label} · ${t.seconds.size} لقطة مرجعية" +
+                              if (t.band && vertical) " · أشرطة سينمائية 16:9 داخل 9:16" else " · مدة الناتج ${targetSec.toInt()} ث",
+                          style = MaterialTheme.typography.bodySmall
+                      )"""
+          if old_text not in s:
+              raise SystemExit("template info UI anchor not found")
+          s = s.replace(old_text, new_text, 1)
+          old_scene = """                                "حركة ${c.motion.toInt()} · ${c.outMs / 1000} ث" + if (c.scene.isNotEmpty()) " · ${c.scene}" else "",
+                            style = MaterialTheme.typography.bodySmall"""
+          new_scene = """                                "حركة ${c.motion.toInt()} · ${c.outMs / 1000} ث · " +
+                                    when (c.natureKind) {
+                                        "snow" -> "ثلج"
+                                        "rain" -> "مطر/غائم"
+                                        "night" -> "ليل"
+                                        "nature" -> "طبيعة"
+                                        else -> "شارع/سوق"
+                                    } + if (c.scene.isNotEmpty()) " · ${c.scene}" else "",
+                            style = MaterialTheme.typography.bodySmall"""
+          if old_scene not in s:
+              raise SystemExit("clip scene UI anchor not found")
+          s = s.replace(old_scene, new_scene, 1)
+          p.write_text(s)
+
+          print("Nature Editor Android port + Ref4 preset applied")
           PY
       - name: Build debug APK
         shell: bash
