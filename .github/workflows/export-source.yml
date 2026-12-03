@@ -12,21 +12,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract current uploaded project source
+      - name: Extract all candidate project archives
         run: |
           set -euxo pipefail
-          test -s "files (1).zip"
-          unzip -o "files (1).zip" -d extracted
-          nested_zip="$(find extracted -type f -name '*.zip' -print -quit)"
-          if [ -n "$nested_zip" ]; then
-            unzip -o "$nested_zip" -d extracted/nested
-          fi
-          find extracted -maxdepth 7 -type f | head -300
+          mkdir -p extracted
+          for archive in "AutoCut-android-project.zip" "AutoCut-android-project (1).zip" "AutoCut-android-project (2).zip" "files (1).zip"; do
+            if [ -s "$archive" ]; then
+              name="${archive%.zip}"
+              mkdir -p "extracted/$name"
+              unzip -o "$archive" -d "extracted/$name"
+              while IFS= read -r nested; do
+                mkdir -p "extracted/$name/nested"
+                unzip -o "$nested" -d "extracted/$name/nested"
+              done < <(find "extracted/$name" -maxdepth 2 -type f -name '*.zip' -print)
+            fi
+          done
+          echo "=== Source files ==="
+          find extracted -type f | head -500
+          echo "=== Cam HUD markers ==="
+          grep -RniE 'cam.?hud|camera.?hud|CamHudOverlay|camHudMotion' extracted --include='*.kt' --include='*.py' || true
           test -f "$(find extracted -type f -name MainActivity.kt -print -quit)"
           test -f "$(find extracted -type f -name Exporter.kt -print -quit)"
-      - name: Upload extracted project
+      - name: Upload all extracted source candidates
         uses: actions/upload-artifact@v4
         with:
-          name: AutoCut-Source-For-Review
+          name: AutoCut-All-Source-Candidates
           path: extracted/
           if-no-files-found: error
