@@ -319,31 +319,73 @@ jobs:
 
           print("Nature Editor Android port + Ref4 preset applied")
           PY
-      - name: Check optional Cam HUD integration (non-blocking)
+      - name: Integrate optional Cam HUD renderer, toggle and export pipeline
         shell: bash
         run: |
           set -euxo pipefail
           cd "$PROJECT_DIR"
+          mkdir -p app/src/main/java/com/autocut
+          cp "$GITHUB_WORKSPACE/camhud-src/CamHud.kt" app/src/main/java/com/autocut/CamHud.kt
           python3 - <<'PY'
           from pathlib import Path
           base = Path("app/src/main/java/com/autocut")
-          ui = (base / "MainActivity.kt").read_text()
-          exporter = (base / "Exporter.kt").read_text()
-          checks = [
-              ("MainActivity.kt", "var camHud by remember", ui),
-              ("MainActivity.kt", "Cam HUD", ui),
-              ("Exporter.kt", "camHud: Boolean", exporter),
-              ("Exporter.kt", "private fun camHudMotion", exporter),
-              ("Exporter.kt", "private class CamHudOverlay", exporter),
-          ]
-          missing = [f"{file}: {marker}" for file, marker, source in checks if marker not in source]
-          if missing:
-              print("::warning::Optional Cam HUD is not present in this uploaded source archive; continuing the APK build.")
-              for item in missing:
-                  print("::warning::Missing optional marker: " + item)
-          else:
-              print("PASS: optional Cam HUD UI and rendering are present.")
-          print("Nature Editor and Ref4 remain part of the build.")
+          ui_path = base / "MainActivity.kt"
+          ex_path = base / "Exporter.kt"
+          ui = ui_path.read_text()
+          ex = ex_path.read_text()
+
+          # Independent UI toggle; default OFF so all existing templates remain unchanged.
+          if "var camHud by remember" not in ui:
+              anchor = '    var cinematic by remember { mutableStateOf(false) }'
+              if anchor not in ui: raise SystemExit("Cam HUD UI state anchor missing")
+              ui = ui.replace(anchor, anchor + '\n    var camHud by remember { mutableStateOf(false) }', 1)
+          if 'Text("Cam HUD' not in ui:
+              anchor = '        Row { Checkbox(cinematic, { cinematic = it }); Text("🎬 أسلوب سينمائي", Modifier.padding(top = 12.dp)) }'
+              if anchor not in ui: raise SystemExit("Cam HUD toggle UI anchor missing")
+              ui = ui.replace(anchor, anchor + '\n        Row { Checkbox(camHud, { camHud = it }); Text("كاميرا HUD سينمائية (اختياري)", Modifier.padding(top = 12.dp)) }', 1)
+
+          # Pass the toggle to both manual and template exports.
+          old_call = 'Exporter(ctx).export(clips.toList(), vertical, hd, level, cinematic, mUri, musicVol, { progress = it }, done)'
+          new_call = 'Exporter(ctx).export(clips.toList(), vertical, hd, level, cinematic, camHud, mUri, musicVol, { progress = it }, done)'
+          if old_call in ui: ui = ui.replace(old_call, new_call, 1)
+          elif new_call not in ui: raise SystemExit("Manual export call anchor missing")
+          old_tpl = 'Exporter(ctx).exportTemplate(clips.toList(), shots, tpl, vertical, hd, mUri, musicVol, startMs, { progress = it }, done)'
+          new_tpl = 'Exporter(ctx).exportTemplate(clips.toList(), shots, tpl, vertical, hd, mUri, musicVol, startMs, camHud, { progress = it }, done)'
+          if old_tpl in ui: ui = ui.replace(old_tpl, new_tpl, 1)
+          elif new_tpl not in ui: raise SystemExit("Template export call anchor missing")
+
+          # Manual export signature and video effect.
+          old_sig = '        cinematic: Boolean,\n        music: Uri?,'
+          new_sig = '        cinematic: Boolean,\n        camHud: Boolean,\n        music: Uri?,'
+          if old_sig in ex: ex = ex.replace(old_sig, new_sig, 1)
+          elif new_sig not in ex: raise SystemExit("Manual exporter signature anchor missing")
+          old_item = '                items.add(EditedMediaItem.Builder(mi).setEffects(Effects(listOf<AudioProcessor>(AgcProcessor(agc)), fx)).build())'
+          new_item = '                if (camHud) fx.add(CamHudEffect.create(w, h))\n' + old_item
+          if old_item in ex: ex = ex.replace(old_item, new_item, 1)
+          elif 'if (camHud) fx.add(CamHudEffect.create(w, h))' not in ex: raise SystemExit("Manual export effect insertion anchor missing")
+
+          # Template export signature and effect.
+          old_tpl_sig = '        musicStartMs: Long,\n        onProgress: (Int) -> Unit,'
+          new_tpl_sig = '        musicStartMs: Long,\n        camHud: Boolean,\n        onProgress: (Int) -> Unit,'
+          if old_tpl_sig in ex: ex = ex.replace(old_tpl_sig, new_tpl_sig, 1)
+          elif new_tpl_sig not in ex: raise SystemExit("Template exporter signature anchor missing")
+          old_tpl_item = '            val audio: List<AudioProcessor> = if (music != null) emptyList() else listOf<AudioProcessor>(AgcProcessor(agc))'
+          new_tpl_item = '            if (camHud) fx.add(CamHudEffect.create(w, h))\n' + old_tpl_item
+          if old_tpl_item in ex: ex = ex.replace(old_tpl_item, new_tpl_item, 1)
+          elif 'if (camHud) fx.add(CamHudEffect.create(w, h))' not in ex: raise SystemExit("Template export effect insertion anchor missing")
+
+          ui_path.write_text(ui)
+          ex_path.write_text(ex)
+          checks = {
+              "CamHud.kt": (base / "CamHud.kt").is_file(),
+              "UI toggle": "var camHud by remember" in ui and "كاميرا HUD سينمائية" in ui,
+              "manual export": "camHud: Boolean" in ex and "if (camHud) fx.add(CamHudEffect.create(w, h))" in ex,
+              "template export": "musicStartMs: Long,\n        camHud: Boolean" in ex,
+              "both call sites": new_call in ui and new_tpl in ui,
+          }
+          for name, ok in checks.items():
+              print(("PASS: " if ok else "FAIL: ") + name)
+          if not all(checks.values()): raise SystemExit("Cam HUD integration incomplete")
           PY
       - name: Build debug APK
         shell: bash
