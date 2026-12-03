@@ -9,6 +9,7 @@ import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 import androidx.media3.effect.OverlayEffect
+import com.google.common.collect.ImmutableList
 
 /** Optional cinematic camera HUD overlay. Rendered only when enabled. */
 @OptIn(UnstableApi::class)
@@ -59,6 +60,6 @@ object CamHudEffect {
         canvas.drawText("AUTO FOCUS  •  STABILIZED", pad, bottom - 39f * scale, small)
         val tc = Paint(text).apply { textAlign = Paint.Align.RIGHT }
         canvas.drawText("00:00:00:00", right, bottom - 39f * scale, tc)
-        return OverlayEffect(listOf(BitmapOverlay.createStaticBitmapOverlay(bitmap)))
+        return OverlayEffect(ImmutableList.of(BitmapOverlay.createStaticBitmapOverlay(bitmap)))
     }
 }
