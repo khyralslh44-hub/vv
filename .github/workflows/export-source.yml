@@ -1,5 +1,4 @@
 name: Export AutoCut source for review
-# Source export is used to inspect and safely extend the Android project without replacing existing engines.
 on:
   push:
     branches: [main]
@@ -13,12 +12,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract project source
+      - name: Extract current uploaded project source
         run: |
           set -euxo pipefail
-          unzip -o AutoCut-android-project.zip -d extracted -x '.github/workflows/*'
-          test -f extracted/app/src/main/java/com/autocut/Exporter.kt
-          test -f extracted/app/src/main/java/com/autocut/MainActivity.kt
+          test -s "files (1).zip"
+          unzip -o "files (1).zip" -d extracted
+          nested_zip="$(find extracted -type f -name '*.zip' -print -quit)"
+          if [ -n "$nested_zip" ]; then
+            unzip -o "$nested_zip" -d extracted/nested
+          fi
+          find extracted -maxdepth 7 -type f | head -300
+          test -f "$(find extracted -type f -name MainActivity.kt -print -quit)"
+          test -f "$(find extracted -type f -name Exporter.kt -print -quit)"
       - name: Upload extracted project
         uses: actions/upload-artifact@v4
         with:
