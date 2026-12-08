@@ -67,6 +67,15 @@ jobs:
           printf '\n<script src="maqas-improvements.js"></script>\n' >> www/index.html
           node --check maqas-improvements.js
 
+      - name: Preserve source for AI integration inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: maqas-source-inspection
+          path: |
+            package/maqas-build/index.html
+            package/maqas-build/README_AR.md
+          if-no-files-found: error
+
       - name: Install and add Android
         run: |
           npm install
