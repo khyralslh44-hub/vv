@@ -59,6 +59,14 @@ jobs:
           }
           EOF
 
+      - name: Add adaptive Maqas editor patch
+        run: |
+          set -euo pipefail
+          test -s maqas-improvements.js
+          cp maqas-improvements.js www/maqas-improvements.js
+          printf '\n<script src="maqas-improvements.js"></script>\n' >> www/index.html
+          node --check maqas-improvements.js
+
       - name: Install and add Android
         run: |
           npm install
