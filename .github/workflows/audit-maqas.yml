@@ -1,0 +1,60 @@
+name: Audit Maqas Editing Engine
+
+on:
+  push:
+    branches: [add-maqas-independent]
+    paths:
+      - ".github/workflows/audit-maqas.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and inspect Maqas source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          unzip -p Maqas-Android-Build-Ready.zip maqas-build/index.html > audit/index.html
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, json
+          p = Path("audit/index.html")
+          s = p.read_text(encoding="utf-8", errors="replace")
+          patterns = {
+            "onnxruntime_or_inference": r"onnxruntime|InferenceSession|\.run\s*\(",
+            "model_file_references": r"\.onnx|\.ort|\.tflite|scene_model|model/",
+            "video_decode_or_canvas": r"HTMLVideoElement|<video|requestVideoFrameCallback|drawImage|OffscreenCanvas",
+            "scene_detection": r"scene.?detect|shot.?detect|scene.?change|cut.?detect",
+            "audio_or_beat_analysis": r"AudioContext|AnalyserNode|decodeAudioData|beat|bpm|tempo|waveform",
+            "automatic_edit_decisions": r"auto.?edit|edit.?decision|select.?shot|rank.?shot|score.?shot|timeline",
+            "export_or_encoding": r"MediaRecorder|VideoEncoder|VideoFrame|ffmpeg|captureStream|export",
+            "transitions_and_motion": r"transition|xfade|zoom|slow.?motion|speed|playbackRate",
+            "network_dependencies": r"https?://|fetch\s*\(|XMLHttpRequest|WebSocket",
+          }
+          report = []
+          report.append(f"HTML bytes: {p.stat().st_size}")
+          report.append(f"Script tags: {len(re.findall(r'<script\\b', s, re.I))}")
+          report.append(f"External script src: {len(re.findall(r'<script[^>]+src=', s, re.I))}")
+          for name, pat in patterns.items():
+            hits = list(re.finditer(pat, s, re.I))
+            report.append(f"{name}: {len(hits)}")
+            for m in hits[:8]:
+              a=max(0,m.start()-100); b=min(len(s),m.end()+180)
+              excerpt=re.sub(r"\\s+", " ", s[a:b])
+              report.append("  - "+excerpt[:320])
+          report.append("Function declarations: "+str(len(re.findall(r'function\\s+[\\w$]+\\s*\\(', s))))
+          report.append("Arrow functions: "+str(len(re.findall(r'=>', s))))
+          Path("audit/report.txt").write_text("\\n".join(report), encoding="utf-8")
+          print("\\n".join(report))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maqas-source-audit
+          path: audit/
