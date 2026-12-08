@@ -1,0 +1,83 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [add-maqas-independent]
+
+env:
+  # رابط تنزيل ملف scene_model_int8.onnx (مثلاً من Release في مستودعك). اتركه فارغاً لبناء التطبيق بلا نموذج مشاهد.
+  MODEL_URL: ""
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Create Capacitor project
+        run: |
+          set -euo pipefail
+          test -s "Maqas-Android-Build-Ready.zip"
+          mkdir -p package www
+          unzip -o "Maqas-Android-Build-Ready.zip" -d package
+          test -s package/maqas-build/index.html
+          cp package/maqas-build/index.html ./index.html
+          cp index.html www/index.html
+          cat > package.json <<'EOF'
+          {
+            "name": "maqas",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/core": "^7.0.0",
+              "@capacitor/android": "^7.0.0",
+              "@capacitor/filesystem": "^7.0.0",
+              "@capacitor/share": "^7.0.0",
+              "onnxruntime-web": "1.20.1"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^7.0.0"
+            }
+          }
+          EOF
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.maqas.app",
+            "appName": "مقص",
+            "webDir": "www",
+            "server": { "androidScheme": "https" }
+          }
+          EOF
+
+      - name: Install and add Android
+        run: |
+          npm install
+          mkdir -p www/ort www/model
+          cp node_modules/onnxruntime-web/dist/ort.wasm.min.js www/ort/ || echo "ort.wasm.min.js غير موجود"
+          cp node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs www/ort/ || echo "ملفات wasm غير موجودة"
+          if [ -f package/maqas-build/preprocess.json ]; then cp package/maqas-build/preprocess.json www/model/; fi
+          if [ -f package/maqas-build/scene_model_int8.onnx ]; then cp package/maqas-build/scene_model_int8.onnx www/model/; fi
+          if [ -n "$MODEL_URL" ]; then curl -L --fail "$MODEL_URL" -o www/model/scene_model_int8.onnx; fi
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maqas-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
