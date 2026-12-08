@@ -1,0 +1,105 @@
+name: Build Maqas APK
+
+on:
+  push:
+    branches: [add-maqas-independent]
+    paths:
+      - 'Maqas-Android-Build-Ready.zip'
+      - '.github/workflows/build-maqas.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Extract Maqas package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s "Maqas-Android-Build-Ready.zip"
+          mkdir -p package
+          unzip -o "Maqas-Android-Build-Ready.zip" -d package
+          test -s package/maqas-build/index.html
+          cp package/maqas-build/index.html ./index.html
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Create Capacitor Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p www/ort www/model
+          cp index.html www/index.html
+          cat > package.json <<'PKG'
+          {
+            "name": "maqas",
+            "version": "1.0.0",
+            "private": true,
+            "dependencies": {
+              "@capacitor/core": "^7.0.0",
+              "@capacitor/android": "^7.0.0",
+              "@capacitor/filesystem": "^7.0.0",
+              "@capacitor/share": "^7.0.0",
+              "onnxruntime-web": "1.20.1"
+            },
+            "devDependencies": {
+              "@capacitor/cli": "^7.0.0"
+            }
+          }
+          PKG
+          cat > capacitor.config.json <<'CFG'
+          {
+            "appId": "com.maqas.app",
+            "appName": "مقص",
+            "webDir": "www",
+            "server": { "androidScheme": "https" }
+          }
+          CFG
+          npm install --no-audit --no-fund
+          test -f node_modules/onnxruntime-web/dist/ort.wasm.min.js
+          cp node_modules/onnxruntime-web/dist/ort.wasm.min.js www/ort/
+          for f in ort-wasm-simd-threaded.wasm ort-wasm-simd-threaded.mjs; do
+            if [ -f "node_modules/onnxruntime-web/dist/$f" ]; then
+              cp "node_modules/onnxruntime-web/dist/$f" www/ort/
+            fi
+          done
+          if [ -f package/maqas-build/preprocess.json ] && [ -f package/maqas-build/scene_model_int8.onnx ]; then
+            cp package/maqas-build/preprocess.json www/model/
+            cp package/maqas-build/scene_model_int8.onnx www/model/
+          else
+            echo "Optional scene model is not included in the uploaded source."
+          fi
+          npx cap add android
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: maqas-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
