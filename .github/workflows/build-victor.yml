@@ -1,0 +1,86 @@
+name: Build Victor Phone APK
+
+on:
+  push:
+    branches:
+      - victor-v28-build
+    paths:
+      - Victor-Phone-V28-Android-Build.zip
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: ${{ hashFiles('Victor-Phone-V28-Android-Build.zip') != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Victor source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Extract Android project and apply icon
+        shell: bash
+        run: |
+          set -euxo pipefail
+          test -s "Victor-Phone-V28-Android-Build.zip"
+          mkdir -p extracted-victor
+          unzip -q "Victor-Phone-V28-Android-Build.zip" -d extracted-victor
+          SETTINGS="$(find extracted-victor -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
+          test -n "$SETTINGS" || { echo "::error::Gradle settings file not found"; exit 1; }
+          PROJECT_DIR="$(dirname "$SETTINGS")"
+          APP_DIR="$PROJECT_DIR/app"
+          test -f "$APP_DIR/src/main/AndroidManifest.xml"
+          test -f "$APP_DIR/build.gradle" -o -f "$APP_DIR/build.gradle.kts"
+
+          # Add one high-density master icon; Android scales it for other densities.
+          mkdir -p "$APP_DIR/src/main/res/mipmap-xxxhdpi"
+          cp "$GITHUB_WORKSPACE/assets/victor-icon.png" "$APP_DIR/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
+          find "$APP_DIR/src/main/res" -type f \( -path '*/mipmap-anydpi*/ic_launcher.xml' -o -path '*/mipmap-anydpi*/ic_launcher_round.xml' \) -delete
+
+          python3 - "$APP_DIR/src/main/AndroidManifest.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          path = sys.argv[1]
+          android = "{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(path)
+          app = tree.getroot().find("application")
+          if app is None:
+              raise SystemExit("AndroidManifest.xml has no application element")
+          app.set(android + "icon", "@mipmap/ic_launcher")
+          app.set(android + "roundIcon", "@mipmap/ic_launcher")
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          print("Victor launcher icon applied to manifest")
+          PY
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Build debug APK
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cd "$PROJECT_DIR"
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
+            gradle assembleDebug --no-daemon --stacktrace
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Victor-V28-APK
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
