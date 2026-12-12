@@ -6,6 +6,7 @@ on:
       - victor-v28-build
     paths:
       - Victor-Phone-V28-Android-Build.zip
+      - .github/workflows/build-victor.yml
   workflow_dispatch:
 
 permissions:
@@ -13,28 +14,41 @@ permissions:
 
 jobs:
   build:
-    if: ${{ hashFiles('Victor-Phone-V28-Android-Build.zip') != '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Victor source
         uses: actions/checkout@v4
 
+      - name: Check Victor source archive
+        id: source
+        shell: bash
+        run: |
+          if [ -s "Victor-Phone-V28-Android-Build.zip" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "Victor V28 source archive found."
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Victor V28 ZIP is not in the repository yet; APK build was skipped."
+          fi
+
       - name: Set up Java 17
+        if: steps.source.outputs.available == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle
+        if: steps.source.outputs.available == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
       - name: Extract Android project and apply icon
+        if: steps.source.outputs.available == 'true'
         shell: bash
         run: |
           set -euxo pipefail
-          test -s "Victor-Phone-V28-Android-Build.zip"
           mkdir -p extracted-victor
           unzip -q "Victor-Phone-V28-Android-Build.zip" -d extracted-victor
           SETTINGS="$(find extracted-victor -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)"
@@ -44,7 +58,6 @@ jobs:
           test -f "$APP_DIR/src/main/AndroidManifest.xml"
           test -f "$APP_DIR/build.gradle" -o -f "$APP_DIR/build.gradle.kts"
 
-          # Remove conflicting old/adaptive icons so the Victor artwork is used.
           find "$APP_DIR/src/main/res" -type f \( -path '*/mipmap-*/ic_launcher.png' -o -path '*/mipmap-*/ic_launcher.webp' -o -path '*/mipmap-*/ic_launcher_round.png' -o -path '*/mipmap-anydpi*/ic_launcher.xml' -o -path '*/mipmap-anydpi*/ic_launcher_round.xml' \) -delete
           mkdir -p "$APP_DIR/src/main/res/mipmap-xhdpi"
           cp "$GITHUB_WORKSPACE/assets/victor-icon.webp" "$APP_DIR/src/main/res/mipmap-xhdpi/ic_launcher.webp"
@@ -67,6 +80,7 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Build debug APK
+        if: steps.source.outputs.available == 'true'
         shell: bash
         run: |
           set -euxo pipefail
@@ -79,6 +93,7 @@ jobs:
           fi
 
       - name: Upload APK artifact
+        if: steps.source.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: Victor-V28-APK
