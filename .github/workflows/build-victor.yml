@@ -44,10 +44,10 @@ jobs:
           test -f "$APP_DIR/src/main/AndroidManifest.xml"
           test -f "$APP_DIR/build.gradle" -o -f "$APP_DIR/build.gradle.kts"
 
-          # Add one high-density master icon; Android scales it for other densities.
-          mkdir -p "$APP_DIR/src/main/res/mipmap-xxxhdpi"
-          cp "$GITHUB_WORKSPACE/assets/victor-icon.png" "$APP_DIR/src/main/res/mipmap-xxxhdpi/ic_launcher.png"
-          find "$APP_DIR/src/main/res" -type f \( -path '*/mipmap-anydpi*/ic_launcher.xml' -o -path '*/mipmap-anydpi*/ic_launcher_round.xml' \) -delete
+          # Remove conflicting old/adaptive icons so the Victor artwork is used.
+          find "$APP_DIR/src/main/res" -type f \( -path '*/mipmap-*/ic_launcher.png' -o -path '*/mipmap-*/ic_launcher.webp' -o -path '*/mipmap-*/ic_launcher_round.png' -o -path '*/mipmap-anydpi*/ic_launcher.xml' -o -path '*/mipmap-anydpi*/ic_launcher_round.xml' \) -delete
+          mkdir -p "$APP_DIR/src/main/res/mipmap-xhdpi"
+          cp "$GITHUB_WORKSPACE/assets/victor-icon.webp" "$APP_DIR/src/main/res/mipmap-xhdpi/ic_launcher.webp"
 
           python3 - "$APP_DIR/src/main/AndroidManifest.xml" <<'PY'
           import sys
